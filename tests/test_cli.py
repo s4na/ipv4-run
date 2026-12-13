@@ -74,6 +74,15 @@ for operation in (
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), ['blocked'] * 3)
 
+    def test_ipv6_capability_matches_socket_restriction(self):
+        result = self.run_cli("""import socket
+family = socket.AF_INET6 if socket.has_ipv6 else socket.AF_INET
+with socket.socket(family) as client:
+    print(client.family == socket.AF_INET)
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, 'True\n')
+
     def test_unix_socket_preserved(self):
         result = self.run_cli('import socket\ns=socket.socket(socket.AF_UNIX)\ns.close()\n')
         self.assertEqual(result.returncode, 0, result.stderr)
