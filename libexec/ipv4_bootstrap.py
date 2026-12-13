@@ -33,6 +33,8 @@ class IPv4Socket(_socket):
 
 socket.getaddrinfo = ipv4_getaddrinfo
 socket.socket = IPv4Socket
+# Keep capability-based callers on the supported socket family.
+socket.has_ipv6 = False
 # Do not propagate the bootstrap to gcloud's child launchers. Children are
 # explicitly outside the restriction's scope, rather than recursively patched.
 os.environ.pop('CLOUDSDK_PYTHON_ARGS', None)
