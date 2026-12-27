@@ -3,7 +3,23 @@
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
+
+
+def check_launcher(command, env):
+    # If the SDK ignores CLOUDSDK_PYTHON_ARGS it will only run "version".
+    # Never pass the requested command or its stdin to an unverified launcher.
+    try:
+        result = subprocess.run(
+            [command, 'version'], env=env, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        raise ValueError('timed out checking the gcloud IPv4 hook; command not run') from None
+    if result.returncode or result.stdout.strip() != b'ipv4-run: hook active':
+        raise ValueError('could not verify the gcloud IPv4 hook; command not run. '
+                         'Check gcloud version and the SDK launcher')
 
 
 def main():
@@ -33,6 +49,9 @@ def main():
     source = bootstrap.read_bytes().hex()
     env['CLOUDSDK_PYTHON_ARGS'] = "-S -c exec(bytes.fromhex('" + source + "'))"
     env['_IPV4_RUN_ENTRY'] = str(entry)
+    env['_IPV4_RUN_PROBE'] = '1'
+    check_launcher(command, env)
+    del env['_IPV4_RUN_PROBE']
     os.execvpe(command, [command, *args[1:]], env)
 
 

@@ -118,8 +118,36 @@ else:
 
     def test_child_bootstrap_not_propagated(self):
         result = self.run_cli('import os\nassert "CLOUDSDK_PYTHON_ARGS" not in os.environ\n'
+                              'assert "_IPV4_RUN_PROBE" not in os.environ\n'
                               'assert "_IPV4_RUN_ENTRY" not in os.environ\n')
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_launcher_ignoring_python_args_never_gets_requested_command(self):
+        launcher = self.sdk / 'bin' / 'gcloud'
+        launcher.write_text('#!/bin/sh\nexec "$TEST_PYTHON" "$TEST_SDK/lib/gcloud.py" "$@"\n')
+        calls = self.sdk / 'calls'
+        result = self.run_cli("""import json, os, sys
+with open(os.path.join(os.environ['TEST_SDK'], 'calls'), 'a') as log:
+    print(json.dumps([sys.argv[1:], sys.stdin.read()]), file=log)
+print('Google Cloud SDK')
+""", 'projects', 'delete', 'example', input='yes\n')
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn('IPv4 hook', result.stderr)
+        self.assertEqual(result.stdout, '')
+        self.assertEqual(calls.read_text(), '[["version"], ""]\n')
+
+    def test_launcher_changing_entry_point_is_rejected(self):
+        launcher = self.sdk / 'bin' / 'gcloud'
+        launcher.write_text(launcher.read_text().replace('gcloud.py', 'other.py'))
+        result = self.run_cli('raise AssertionError("must not run")\n')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('IPv4 hook', result.stderr)
+
+    def test_probe_preserves_sdk_output_encoding(self):
+        self.env['PYTHONIOENCODING'] = 'utf-8-sig'
+        result = self.run_cli('print("ok")\n')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, '\ufeffok\n')
 
     def test_reject_custom_python_args(self):
         self.env['CLOUDSDK_PYTHON_ARGS'] = '-I'
