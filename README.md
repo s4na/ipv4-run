@@ -65,7 +65,7 @@ mise exec -- python3 --version
 mise exec -- ./bin/ipv4-run gcloud version
 ```
 
-これはラッパー用Pythonの選択です。gcloud用Pythonは引き続きSDKに選択を任せます。gcloudにもmise管理のPythonを指定する場合は、そのバージョンが利用中のGoogle Cloud CLIに対応していることを確認し、コマンド単位で指定できます。
+これはラッパー用Pythonの選択です。gcloud用Pythonは引き続きSDKに選択を任せます。[Google Cloud CLIの起動オプション](https://docs.cloud.google.com/sdk/gcloud/reference/topic/startup)で指定がサポートされている環境では、gcloudにも対応バージョンのPythonをコマンド単位で指定できます。macOSでGoogle Cloud CLI自体をHomebrewから導入した場合、この指定はサポート対象外です。
 
 ```sh
 mise exec -- sh -c 'CLOUDSDK_PYTHON="$(command -v python3)" ./bin/ipv4-run gcloud version'
@@ -124,8 +124,10 @@ brew untap s4na/ipv4-run
 ## 仕組み
 
 1. PATH上の `gcloud` を探し、SDKの `lib/gcloud.py` があることを確認します。
-2. 子プロセスにだけ `CLOUDSDK_PYTHON_ARGS` を設定し、元のSDK起動スクリプトを実行します。
-3. SDKが選んだPython内で `socket.getaddrinfo` をIPv4専用にし、IPv6 socketの作成を拒否してから `gcloud.py` を実行します。
+2. 毎回、SDKの起動スクリプトに `version` だけを渡し、`CLOUDSDK_PYTHON_ARGS` 経由でIPv4制限用のコードが読み込まれるか確認します。対応するSDKでは、このコードから確認結果が返り、`gcloud.py` の実行前に終了します。
+3. 確認に成功したら、同じ起動スクリプトに利用者の引数を渡します。SDKが選んだPython内で `socket.getaddrinfo` をIPv4専用にし、IPv6ソケットの作成を拒否してから `gcloud.py` を実行します。
+
+事前確認のためにPythonが1回余分に起動します。確認に失敗した場合や、確認が10秒以内に終わらない場合、指定したコマンドは実行されず、終了コード2と `IPv4 hook` を含むエラーが返ります。まず通常の `gcloud version` が動くか、次に `ipv4-run gcloud version` が動くか確認してください。10秒の制限は事前確認にだけ適用されます。
 
 SDKファイル、シェル設定、Macのネットワーク設定は書き換えません。ラッパーは標準入力をコードの受け渡しに使わないので、認証コードなどの対話入力が可能です。gcloud自体による通常の認証情報・設定の保存は発生します。
 
@@ -139,7 +141,15 @@ python3 -m unittest discover -s tests -v
 
 テストは外部アカウント不要です。SDKを模した起動スクリプトとローカルのIPv4サーバーで、名前解決・通信、IPv6拒否、空文字や空白を含む引数、標準入力、終了コード、SIGINT/SIGTERM、未対応コマンドの拒否を確認します。
 
-実際のSDKの更新後は `ipv4-run gcloud version` と、利用権限のある読み取り専用APIコマンドでも動作確認してください。トークンが出力される可能性があるため、認証時のdebugログをそのまま公開しないでください。
+Google Cloud CLIのインストール後は、次のコマンドで実際のSDKとの互換性を確認できます。IPv4・IPv6の両方でローカルのループバックアドレスを使用できる環境が必要です。
+
+```sh
+python3 scripts/test-gcloud.py
+```
+
+一時設定で認証を無効にし、`gcloud projects describe` の接続先をローカルサーバーに変更します。`ipv4-run` 経由でIPv4の応答を取得します。次に、通常のgcloudでIPv6に接続できることを確かめ、同じIPv6の宛先へのリクエストが `ipv4-run` 経由では届かないことを確認します。Google Cloudアカウントは不要です。GitHub ActionsではPR作成・更新時、mainへのpush時、毎週木曜日に最新版のSDKで検証します。
+
+実際のGoogle Cloud APIでも確認する場合は、利用権限のある読み取り専用コマンドを使ってください。トークンが出力される可能性があるため、認証時のdebugログをそのまま公開しないでください。
 
 ## 自動パッチリリース
 

@@ -33,6 +33,13 @@ class IPv4Socket(_socket):
 
 socket.getaddrinfo = ipv4_getaddrinfo
 socket.socket = IPv4Socket
+if os.environ.pop('_IPV4_RUN_PROBE', None):
+    if sys.argv[2:] != ['version']:
+        sys.exit('ipv4-run: unexpected SDK launcher arguments')
+    # Keep the handshake independent of CLOUDSDK_ENCODING / PYTHONIOENCODING.
+    sys.stdout.buffer.write(b'ipv4-run: hook active\n')
+    sys.exit(0)
+
 # Do not propagate the bootstrap to gcloud's child launchers. Children are
 # explicitly outside the restriction's scope, rather than recursively patched.
 os.environ.pop('CLOUDSDK_PYTHON_ARGS', None)
